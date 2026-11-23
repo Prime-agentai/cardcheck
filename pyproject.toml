@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cardcheck"
+version = "0.1.0"
+description = "Lint, discover and install MCP Server Cards (SEP-2127) and AI Catalogs: spec conformance, CORS and caching, leaked secrets, live drift against the running server, and one-command config for Claude Code, Cursor, VS Code and Codex. Zero dependencies."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+authors = [{ name = "Prime-agentai" }]
+keywords = ["mcp", "model-context-protocol", "server-card", "sep-2127", "ai-catalog", "linter", "conformance", "discovery", "claude-code", "cursor", "vscode", "codex"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development",
+  "Topic :: Software Development :: Quality Assurance",
+  "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7", "mypy>=1.8"]
+
+[project.scripts]
+cardcheck = "cardcheck.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Prime-agentai/cardcheck"
+Issues = "https://github.com/Prime-agentai/cardcheck/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+cardcheck = ["py.typed", "data/*.json", "data/LICENSE.ext-server-card"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
+
+[tool.mypy]
+strict = true
+files = ["src"]

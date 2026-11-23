@@ -1,0 +1,80 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Check (types, tests, CLI end to end)
+        shell: bash
+        env:
+          PYTHON: python
+          PYTHONUTF8: "1"
+        run: uv run --python ${{ matrix.python }} --no-project --with pytest --with mypy bash scripts/check.sh
+
+  action:
+    # The composite action from this checkout, against the fixture: one clean run, one that must fail.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Start fixtures
+        run: |
+          PYTHONPATH=src python -m cardcheck dev-server --port 8765 > good.log 2>&1 &
+          PYTHONPATH=src python -m cardcheck dev-server --port 8766 --break no-cors > bad.log 2>&1 &
+          for _ in $(seq 50); do grep -q "dev-server on" good.log && grep -q "dev-server on" bad.log && break; sleep 0.2; done
+      - uses: ./
+        with:
+          target: http://127.0.0.1:8765/mcp
+          args: --live --strict
+      - id: broken
+        uses: ./
+        continue-on-error: true
+        with:
+          target: http://127.0.0.1:8766/mcp
+      - name: The broken card must fail the action
+        run: test "${{ steps.broken.outcome }}" = failure
+
+  quickstart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: README quickstart against the fixture
+        shell: bash
+        run: |
+          uv tool install .
+          cardcheck --version
+          cardcheck dev-server --port 8765 > dev.log 2>&1 &
+          for _ in $(seq 50); do grep -q "dev-server on" dev.log && break; sleep 0.2; done
+          cd "$(mktemp -d)"
+          cardcheck lint http://127.0.0.1:8765/mcp --live
+          cardcheck discover http://127.0.0.1:8765/.well-known/ai-catalog.json
+          cardcheck add http://127.0.0.1:8765/mcp --client claude --write
+          grep -q cardcheck-fixture .mcp.json
+
+  network:
+    # Real public servers. Informational: an outside outage must not block main.
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Lint public servers
+        shell: bash
+        env:
+          PYTHON: python
+          CARDCHECK_NETWORK: "1"
+        run: uv run --no-project --with pytest --with mypy bash scripts/check.sh

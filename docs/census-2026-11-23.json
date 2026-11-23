@@ -1,0 +1,54 @@
+{
+ "method": "scripts/census.py: every latest-version server in the official MCP Registry (registry.modelcontextprotocol.io/v0.1/servers), public non-templated streamable-http remotes, GET <url>/server-card with Accept: application/mcp-server-card+json, no credentials, no --live. Pass 1 probes all remotes; pass 2 re-lints those that served JSON and classifies the document shape. Aggregates only: per-server results are not published.",
+ "pass1": {
+  "started": "2026-11-23T07:16:25Z",
+  "remotes_probed": 9369,
+  "status": {
+   "not-found": 6443,
+   "unreachable": 375,
+   "card": 752,
+   "http-status": 866,
+   "auth-required": 933
+  }
+ },
+ "pass2": {
+  "started": "2026-11-23T07:25:14Z",
+  "remotes_probed": 752,
+  "json_served": 749,
+  "shapes": {
+   "v1-card": 565,
+   "pre-final-draft": 122,
+   "other-card-schema": 15,
+   "card-without-schema": 16,
+   "not-a-card": 11,
+   "registry-server-json": 20
+  },
+  "cards": 738,
+  "v1_cards": 565,
+  "v1_clean": 234,
+  "v1_with_errors": 108,
+  "v1_with_warnings_only": 223,
+  "v1_error_codes": {
+   "cors-origin": 37,
+   "schema": 83,
+   "leaked-secret": 1,
+   "template-undeclared": 1
+  },
+  "v1_warning_codes": {
+   "cors-preflight": 257,
+   "etag": 191,
+   "unknown-field": 52,
+   "cors-expose": 63,
+   "media-type": 83,
+   "redirect": 2,
+   "cache-control": 30,
+   "conditional-get": 4
+  },
+  "all_cards_error_codes": {
+   "cors-origin": 78,
+   "schema": 256,
+   "leaked-secret": 1,
+   "template-undeclared": 1
+  }
+ }
+}

@@ -1,0 +1,28 @@
+name: cardcheck
+description: Lint an MCP Server Card or AI Catalog (SEP-2127) against the schema and the discovery rules, optionally against the live server.
+branding:
+  icon: check-circle
+  color: green
+inputs:
+  target:
+    description: Domain, catalog URL, card URL, MCP endpoint URL, or a path to a card JSON file in the repository.
+    required: true
+  args:
+    description: Extra arguments for `cardcheck lint`, e.g. `--live --strict --ignore versions-missing`.
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: cardcheck lint
+      shell: bash
+      env:
+        PYTHONPATH: ${{ github.action_path }}/src
+        CARDCHECK_TARGET: ${{ inputs.target }}
+        CARDCHECK_ARGS: ${{ inputs.args }}
+      run: |
+        PY="$(command -v python3 || command -v python)"
+        "$PY" -c 'import sys; assert sys.version_info >= (3, 11), "cardcheck needs Python 3.11+ (use actions/setup-python)"'
+        # word-splitting of CARDCHECK_ARGS is intended: it carries several flags
+        # shellcheck disable=SC2086
+        "$PY" -m cardcheck lint "$CARDCHECK_TARGET" $CARDCHECK_ARGS

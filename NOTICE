@@ -1,0 +1,12 @@
+cardcheck
+Copyright (c) 2026 Prime-agentai. Licensed under the MIT License (see LICENSE).
+
+This distribution includes files from modelcontextprotocol/ext-server-card
+(https://github.com/modelcontextprotocol/ext-server-card), commit
+28db12c9b4a379489d46e49bf1bd4a991f05c9b7, licensed under the Apache License, Version 2.0:
+
+  - src/cardcheck/data/server-card.schema.json   (copied unmodified from schema.json)
+  - tests/fixtures/upstream/valid/*.json          (copied unmodified from examples/ServerCard/valid)
+  - tests/fixtures/upstream/invalid/*.json        (copied unmodified from examples/ServerCard/invalid)
+
+The full Apache-2.0 license text is in src/cardcheck/data/LICENSE.ext-server-card.
