@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import re
 import sys
 from pathlib import Path
 from typing import Any
@@ -25,20 +27,57 @@ EPILOG = """examples:
 """
 
 
+_TOKEN = re.compile(r"[!#$%&'*+\-.^_`|~0-9A-Za-z]+")  # RFC 9110 field-name
+_CONTROL = re.compile(r"[\x00-\x08\x0a-\x1f\x7f]")  # anything but tab
+
+
 def _pairs(items: list[str], sep: str, flag: str) -> dict[str, str]:
     out: dict[str, str] = {}
     for item in items:
         key, s, val = item.partition(sep)
         if not s or not key.strip():
             raise SystemExit(f"cardcheck: {flag} expects NAME{sep}VALUE, got {item!r}")
+        if sep == ":":
+            # A malformed header would make every --live connection fail and be reported as a
+            # server problem ("live-unreachable"), so refuse it before anything is sent.
+            if not _TOKEN.fullmatch(key.strip()):
+                raise SystemExit(f"cardcheck: {flag} name {key.strip()!r} is not a valid HTTP header name")
+            if _CONTROL.search(val):
+                raise SystemExit(f"cardcheck: {flag} value for {key.strip()!r} contains a control character")
         out[key.strip()] = val.strip() if sep == ":" else val
     return out
 
 
+def _timeout(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a number") from None
+    if not math.isfinite(value) or not 0 < value <= 3600:
+        raise argparse.ArgumentTypeError(f"{text} is out of range; use a number of seconds above 0 and at most 3600")
+    return value
+
+
+def _port(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number") from None
+    if not 0 <= value <= 65535:
+        raise argparse.ArgumentTypeError(f"{text} is out of range; ports run from 0 to 65535")
+    return value
+
+
+def _target(text: str) -> str:
+    if not text.strip():
+        raise argparse.ArgumentTypeError("the target is empty; give a domain, URL or file")
+    return text
+
+
 def _common(p: argparse.ArgumentParser) -> None:
-    p.add_argument("target", help="domain, catalog URL, card URL, MCP endpoint URL, or a local JSON file")
+    p.add_argument("target", type=_target, help="domain, catalog URL, card URL, MCP endpoint URL, or a local JSON file")
     p.add_argument("--var", action="append", default=[], metavar="NAME=VALUE", help="fill a {variable} in a remote")
-    p.add_argument("--timeout", type=float, default=15.0, help="seconds per HTTP request (default 15)")
+    p.add_argument("--timeout", type=_timeout, default=15.0, help="seconds per HTTP request (default 15)")
     p.add_argument("--insecure", action="store_true", help="do not verify TLS certificates")
 
 
@@ -76,7 +115,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("dev-server", help="serve a conformant (or deliberately broken) catalog, card and MCP endpoint")
     sp.add_argument("--host", default="127.0.0.1")
-    sp.add_argument("--port", type=int, default=8765)
+    sp.add_argument("--port", type=_port, default=8765)
     sp.add_argument("--break", dest="breaks", action="append", default=[], choices=sorted(BREAKS),
                     metavar="KNOB", help="violate one rule: " + ", ".join(sorted(BREAKS)))
     return ap

@@ -37,11 +37,19 @@ class Result:
     cards: list[FoundCard] = field(default_factory=list)
 
 
+def _looks_like_path(target: str) -> bool:
+    t = target.strip()
+    return t.startswith(("./", "../", "/", "~", ".\\")) or t.lower().endswith(".json") or "\\" in t
+
+
 def classify(target: str) -> tuple[str, str]:
     """Return (kind, location): kind is file | catalog | card, location is a path or URL."""
     if os.path.exists(target):
         return "file", target
     if "://" not in target:
+        if _looks_like_path(target):
+            # A mistyped file name must say "cannot read", not go off and resolve it as a domain.
+            return "file", target
         host = target.strip().strip("/")
         return "catalog", f"https://{host}/.well-known/ai-catalog.json"
     path = urlsplit(target).path
