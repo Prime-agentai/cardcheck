@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cardcheck"
-version = "0.1.1"
+version = "0.1.2"
 description = "Lint, discover and install MCP Server Cards (SEP-2127) and AI Catalogs: spec conformance, CORS and caching, leaked secrets, live drift against the running server, and one-command config for Claude Code, Cursor, VS Code and Codex. Zero dependencies."
 readme = "README.md"
 license = { text = "MIT" }

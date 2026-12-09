@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 (2026-12-09)
+
+- `lint --ignore CODE` now refuses a code that no finding carries (one line, exit 2, with a
+  "did you mean" suggestion). A misspelt code (`unknwon-field`) used to be accepted silently and the
+  finding it was meant to drop stayed in the report, or, worse, a typo in a CI config looked like a
+  working suppression. `tests/test_codes.py` keeps the list of codes equal to the codes used in the
+  source, so adding a check without registering its code fails the suite.
+
 ## 0.1.1 (2026-12-02)
 
 Awkward arguments are now refused in one line before anything is sent, instead of crashing or being

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import json
 import math
 import re
@@ -15,7 +16,7 @@ from .checks import Ctx
 from .devserver import BREAKS, DevServer
 from .install import CLIENTS, InstallError, merge_into, plan, render
 from .lint import Options, run
-from .report import render_text
+from .report import CODES, render_text
 
 EPILOG = """examples:
   cardcheck lint huggingface.co                    domain: /.well-known/ai-catalog.json, then every card
@@ -46,6 +47,18 @@ def _pairs(items: list[str], sep: str, flag: str) -> dict[str, str]:
                 raise SystemExit(f"cardcheck: {flag} value for {key.strip()!r} contains a control character")
         out[key.strip()] = val.strip() if sep == ":" else val
     return out
+
+
+def _ignore_codes(items: list[str]) -> set[str]:
+    """--ignore with a misspelt code would silently keep every finding it meant to drop."""
+    codes = {c.strip() for item in items for c in item.split(",") if c.strip()}
+    unknown = sorted(codes - CODES)
+    if unknown:
+        guess = difflib.get_close_matches(unknown[0], sorted(CODES), n=1)
+        more = f" (did you mean {guess[0]!r}?)" if guess else ""
+        raise SystemExit(f"cardcheck: --ignore {unknown[0]!r} is not a finding code{more}; "
+                         "see 'What it checks' in the README for the list")
+    return codes
 
 
 def _timeout(text: str) -> float:
@@ -129,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
     values = _pairs(args.var, "=", "--var")
     if args.cmd == "lint":
         opts = Options(live=args.live, values=values, headers=_pairs(args.header, ":", "--header"), ctx=ctx)
-        ignore = {c.strip() for item in args.ignore for c in item.split(",") if c.strip()}
+        ignore = _ignore_codes(args.ignore)
         report = run(args.target, opts).report.filtered(ignore)
         print(report.to_json() if args.json else render_text(report, verbose=args.verbose))
         return report.exit_code(args.strict)

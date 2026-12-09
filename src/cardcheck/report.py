@@ -14,6 +14,64 @@ ORDER: dict[str, int] = {"error": 0, "warn": 1, "info": 2, "pass": 3}
 # Where each rule comes from. "MUST"/"SHOULD" are quoted from the normative text.
 SPEC = "https://github.com/modelcontextprotocol/ext-server-card/blob/main/docs/discovery.md"
 
+# Every code a finding can carry. tests/test_codes.py keeps this equal to the codes used in the source.
+CODES: frozenset[str] = frozenset(
+    {
+        "air-identifier",
+        "air-publisher",
+        "auth-required",
+        "cache-control",
+        "card-location",
+        "catalog-entries",
+        "catalog-entry",
+        "catalog-no-mcp",
+        "catalog-other",
+        "catalog-shape",
+        "catalog-spec-version",
+        "conditional-get",
+        "cors",
+        "cors-expose",
+        "cors-origin",
+        "cors-preflight",
+        "default-not-choice",
+        "etag",
+        "extinfo-untrusted",
+        "hint",
+        "http-status",
+        "https",
+        "icon-insecure",
+        "json",
+        "leaked-secret",
+        "live-auth",
+        "live-drift",
+        "live-name",
+        "live-serverinfo",
+        "live-skipped",
+        "live-title",
+        "live-unreachable",
+        "live-version",
+        "media-type",
+        "no-remotes",
+        "not-found",
+        "private-endpoint",
+        "redirect",
+        "remote-insecure",
+        "schema",
+        "secret-default",
+        "secret-literal",
+        "sse-transport",
+        "template-undeclared",
+        "template-unused",
+        "unknown-field",
+        "unreachable",
+        "version-range",
+        "version-unknown",
+        "version-unpublished",
+        "versions-missing",
+        "wrong-document",
+    }
+)
+
 
 @dataclass
 class Finding:
