@@ -17,10 +17,11 @@ import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urljoin
 
 from . import __version__
 from .checks import KNOWN_VERSIONS, TEMPLATE, Ctx, substitute
-from .fetch import USER_AGENT
+from .fetch import USER_AGENT, _NoRedirect, origin
 from .report import Section
 
 MODERN = "2026-07-28"
@@ -35,6 +36,12 @@ class Answer:
     error: dict[str, Any] | None = None
     session: str | None = None
     problem: str | None = None  # transport-level failure description
+    location: str | None = None  # Location header of a redirect that was not followed
+
+    @property
+    def jsonrpc(self) -> bool:
+        """True when the server answered with a JSON-RPC message, whatever it said."""
+        return self.result is not None or self.error is not None
 
 
 @dataclass
@@ -45,6 +52,21 @@ class LiveFacts:
     legacy_accepted: list[str] = field(default_factory=list)
     legacy_refused: list[tuple[str, str]] = field(default_factory=list)  # (asked, got)
     server_info: dict[str, Any] = field(default_factory=dict)
+    # The endpoint never answered as an MCP server: (kind, detail). Kind "unavailable" is the server
+    # being down or throttling (not the card's fault); "not-mcp" is the url pointing at something else.
+    trouble: tuple[str, str] | None = None
+    unconfirmed: list[tuple[str, str]] = field(default_factory=list)  # (asked, why no answer)
+
+
+def _trouble(a: Answer) -> tuple[str, str]:
+    """Classify an answer that was not JSON-RPC: the server struggling, or the url not being MCP."""
+    if a.status == 0:
+        return "unavailable", a.problem or "no response"
+    if a.status == 429 or a.status >= 500:
+        return "unavailable", f"HTTP {a.status}"
+    if 300 <= a.status < 400:
+        return "not-mcp", f"HTTP {a.status} redirect to {a.location or '(no Location)'}"
+    return "not-mcp", f"HTTP {a.status} and no JSON-RPC message"
 
 
 def _messages(body: bytes, ctype: str) -> list[dict[str, Any]]:
@@ -72,6 +94,9 @@ def _messages(body: bytes, ctype: str) -> list[dict[str, Any]]:
     return [msg] if isinstance(msg, dict) else []
 
 
+_OPENER = urllib.request.build_opener(_NoRedirect())
+
+
 class Prober:
     def __init__(self, url: str, headers: dict[str, str], ctx: Ctx) -> None:
         self.url = url
@@ -81,27 +106,44 @@ class Prober:
     def _post(self, body: dict[str, Any], extra: dict[str, str]) -> Answer:
         hdrs = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
                 "User-Agent": USER_AGENT, **self.headers, **extra}
-        req = urllib.request.Request(self.url, data=json.dumps(body).encode(), headers=hdrs, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=self.ctx.timeout) as resp:
-                ctype = resp.headers.get("Content-Type", "")
-                session = resp.headers.get("Mcp-Session-Id")
-                raw = resp.read(2_000_000)
-                status = resp.status
-        except urllib.error.HTTPError as e:
-            ctype = e.headers.get("Content-Type", "")
-            session = None
-            raw = e.read(200_000)
-            status = e.code
-        except (urllib.error.URLError, OSError, ValueError) as e:
-            return Answer(0, problem=str(getattr(e, "reason", e)))
+        data = json.dumps(body).encode()
+        url = self.url
+        location: str | None = None
+        for _hop in range(4):
+            req = urllib.request.Request(url, data=data, headers=hdrs, method="POST")
+            try:
+                with _OPENER.open(req, timeout=self.ctx.timeout) as resp:
+                    ctype = resp.headers.get("Content-Type", "")
+                    session = resp.headers.get("Mcp-Session-Id")
+                    raw = resp.read(2_000_000)
+                    status = resp.status
+            except urllib.error.HTTPError as e:
+                ctype = e.headers.get("Content-Type", "")
+                session = None
+                raw = e.read(200_000)
+                status = e.code
+                location = e.headers.get("Location")
+                # 307/308 keep the method and body: follow them, but only within the origin, so a
+                # --header credential is never replayed to another host.
+                if status in (307, 308) and location:
+                    nxt = urljoin(url, location)
+                    if origin(nxt) == origin(self.url):
+                        url = nxt
+                        continue
+                    location = nxt
+            except (urllib.error.URLError, OSError, ValueError) as e:
+                return Answer(0, problem=str(getattr(e, "reason", e)))
+            break
+        else:
+            return Answer(0, problem="too many redirects")
         for msg in _messages(raw, ctype):
             if msg.get("id") == body["id"] or "result" in msg or "error" in msg:
                 res, err = msg.get("result"), msg.get("error")
                 return Answer(status, res if isinstance(res, dict) else None,
                               err if isinstance(err, dict) else None, session)
         snippet = raw[:160].decode("utf-8", errors="replace").strip()
-        return Answer(status, session=session, problem=f"HTTP {status}, no JSON-RPC response ({snippet!r})")
+        return Answer(status, session=session, location=location,
+                      problem=f"HTTP {status}, no JSON-RPC response ({snippet!r})")
 
     def _close(self, session: str | None, version: str) -> None:
         if not session:
@@ -109,7 +151,7 @@ class Prober:
         req = urllib.request.Request(self.url, method="DELETE", headers={
             "User-Agent": USER_AGENT, "Mcp-Session-Id": session, "MCP-Protocol-Version": version, **self.headers})
         try:
-            urllib.request.urlopen(req, timeout=self.ctx.timeout).close()
+            _OPENER.open(req, timeout=self.ctx.timeout).close()
         except (urllib.error.URLError, OSError, ValueError):
             pass
 
@@ -146,11 +188,20 @@ def probe(url: str, headers: dict[str, str], claimed: list[str], ctx: Ctx) -> Li
         if isinstance(info, dict):
             facts.server_info = info
     asks = [v for v in claimed if v in LEGACY] or ([] if facts.modern and claimed else ["2025-11-25"])
+    silent: Answer | None = None
+    answered = d.jsonrpc
     for v in asks:
         a = p.initialize(v)
         if a.status in (401, 403):
             facts.auth_required = True
             break
+        if not a.jsonrpc:
+            # No JSON-RPC message at all (5xx, 429, HTML, a redirect): the server did not refuse
+            # the version, it did not answer, so the card cannot be blamed for it.
+            silent = a
+            facts.unconfirmed.append((v, _trouble(a)[1]))
+            continue
+        answered = True
         got = a.result.get("protocolVersion") if a.result else None
         if a.result is not None and got == v:
             facts.legacy_accepted.append(v)
@@ -158,8 +209,11 @@ def probe(url: str, headers: dict[str, str], claimed: list[str], ctx: Ctx) -> Li
             if isinstance(info, dict) and not facts.server_info:
                 facts.server_info = info
         else:
-            reason = str(got) if got else (a.error or {}).get("message") or a.problem or f"HTTP {a.status}"
+            reason = str(got) if got else (a.error or {}).get("message") or f"HTTP {a.status}"
             facts.legacy_refused.append((v, str(reason)[:160]))
+    if not answered and not facts.auth_required:
+        facts.trouble = _trouble(silent if silent is not None else d)
+        facts.unconfirmed = []
     return facts
 
 
@@ -197,6 +251,17 @@ def _judge(card: dict[str, Any], facts: LiveFacts, claimed: list[str], sec: Sect
     if not facts.reachable:
         sec.add("warn", "live-unreachable", f"could not reach {url}", where)
         return
+    if facts.trouble:
+        kind, detail = facts.trouble
+        if kind == "unavailable":
+            sec.add("warn", "live-unavailable", f"{url} answered {detail}, so the drift check could not run",
+                    where, "the server is down or throttling; this says nothing about the card. Re-run later")
+        else:
+            sec.add("warn", "live-not-mcp", f"{url} does not answer as an MCP server ({detail})", where,
+                    "the card's remote url may be wrong: point it at the streamable-http endpoint itself")
+        return
+    for v, why in facts.unconfirmed:
+        sec.add("info", "live-version", f"initialize for {v} got no JSON-RPC answer ({why}); not confirmed", where)
     if MODERN in claimed:
         if facts.modern:
             sec.add("pass", "live-version", f"server/discover confirms {MODERN}")

@@ -116,6 +116,7 @@ clients cannot use. `info` is a note.
 | `card-location` | info | Is the card at the reserved `<streamable-http-url>/server-card`, where clients that know only the MCP URL look? |
 | `catalog-*` / `air-*` | error / info | Catalog structure, exactly one of `url` or `data` per entry, and `urn:air:` identifiers |
 | `live-version` | warn | With `--live`, every claimed version is requested for real: `server/discover` for 2026-07-28, `initialize` for older revisions. A server that downgrades or refuses one has an overstated card |
+| `live-unavailable` / `live-not-mcp` | warn | With `--live`, the endpoint never answered as an MCP server. `live-unavailable`: 5xx, 429 or no response, which says nothing about the card, so re-run later. `live-not-mcp`: 404, an HTML page or a redirect that was not a same-origin 307/308, so the card's remote `url` is probably wrong |
 | `live-drift` / `live-name` / `live-title` | warn / info | With `--live`, the card's `version`, `name` and `title` are compared with the live `serverInfo` |
 
 `--live` only sends `server/discover` and `initialize`, and it closes any session it opens with

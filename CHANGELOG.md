@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.3 (2026-12-20)
+
+`--live` no longer blames the card when the server did not answer.
+
+- A server that answered `initialize` with 500, 503, 429, an HTML page, a 404 or a redirect was
+  reported as `live-version: card claims 2025-11-25 but the server answered initialize with HTTP 503`
+  with the fix "remove versions the server does not accept". That blamed the card for an outage or
+  for a wrong url. Now `live-unavailable` (5xx, 429, no response: says nothing about the card) or
+  `live-not-mcp` (404, HTML, a redirect: the card's remote `url` is probably wrong), each naming the
+  status. Only a JSON-RPC answer (a different `protocolVersion`, or an error) counts as a refusal.
+  When one claimed version answers and another gets no answer, the second is an info note, not a warning.
+- A POST redirect used to be turned into a GET by urllib, so the card (or any page) could be read as an
+  MCP answer. Same-origin 307/308 are now followed with the method and body; any other redirect is
+  reported with its `Location`. A `--header` credential is never sent to another origin.
+- The session-closing `DELETE` follows no redirects either.
+
 ## 0.1.2 (2026-12-09)
 
 - `lint --ignore CODE` now refuses a code that no finding carries (one line, exit 2, with a
