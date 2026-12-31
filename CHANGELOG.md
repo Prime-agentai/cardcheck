@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.4 (2026-12-31)
+
+`add --write` no longer damages the config file it edits.
+
+- It replaced `.mcp.json` through a fresh temp file, so a private `0600` file came back `0664`, a
+  symlinked config (dotfiles repo) was replaced by a regular file and the real file went stale,
+  and non-ASCII text was rewritten as `\u00e9` escapes. Now the mode is kept, the link is followed,
+  and text stays text. A new file gets the normal umask mode.
+- A server that was already present and identical (`unchanged`) still rewrote the whole file in
+  cardcheck's 2-space style. Now the file is left alone, mtime and indent included.
+- A config that was not UTF-8, or a directory you cannot write to, ended in a Python traceback.
+  Now one line (`cannot read ... as UTF-8 text`, `cannot write ...: Permission denied`), exit 1;
+  the temp file is removed on any failure.
+- README sample output refreshed to the URNs huggingface.co serves today.
+- `tests/test_merge_safety.py`: 6 tests, all fail on 0.1.3 (checked by stashing the fix).
+
 ## 0.1.3 (2026-12-20)
 
 `--live` no longer blames the card when the server did not answer.

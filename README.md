@@ -11,10 +11,10 @@ $ uvx --from git+https://github.com/Prime-agentai/cardcheck cardcheck lint huggi
 
 catalog https://huggingface.co/.well-known/ai-catalog.json
   i cors: Access-Control-Allow-Origin is https://huggingface.co, so browser-based clients on other origins cannot read this document
-  i catalog-other: 1 non-MCP entry: application/ai-registry+json (urn:air:huggingface.co:registry:discover)
+  i catalog-other: 1 non-MCP entry: application/ai-registry+json (urn:air:huggingface.co:discover:registry)
   ✓ 4 check(s) passed (-v to list)
 
-card https://huggingface.co/mcp/server-card (urn:air:huggingface.co:mcp:hub)
+card https://huggingface.co/mcp/server-card (urn:air:huggingface.co:hub:mcp)
   i versions-missing: remote does not list supportedProtocolVersions [/remotes/0]
   i live-version: server speaks 2026-07-28, 2025-11-25; the card could list supportedProtocolVersions [/remotes/0]
   ✓ 13 check(s) passed (-v to list)

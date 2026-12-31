@@ -8,6 +8,7 @@ at runtime (an environment variable, or a VS Code password prompt). Non-secret i
 from __future__ import annotations
 
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -203,11 +204,14 @@ def _codex_toml(p: Plan) -> str:
 def merge_into(path: Path, doc: dict[str, Any], *, force: bool = False) -> str:
     """Merge one server into a project JSON config. Returns "added" or "replaced"."""
     existing: dict[str, Any] = {}
+    path = path.resolve()  # a symlinked config stays a symlink: write the real file, not a copy over the link
     if path.exists():
         try:
             loaded = json.loads(path.read_text("utf-8") or "{}")
         except json.JSONDecodeError as e:
             raise InstallError(f"{path} is not valid JSON ({e.msg}); fix it first, cardcheck will not overwrite it") from e
+        except (UnicodeDecodeError, OSError) as e:
+            raise InstallError(f"cannot read {path} as UTF-8 text ({e.__class__.__name__}); cardcheck will not overwrite it") from e
         if not isinstance(loaded, dict):
             raise InstallError(f"{path} does not hold a JSON object")
         existing = loaded
@@ -222,12 +226,34 @@ def merge_into(path: Path, doc: dict[str, Any], *, force: bool = False) -> str:
             raise InstallError(f"{path} already has a server named {name!r}; use --name or --force")
         outcome = "replaced" if servers[name] != entry else "unchanged"
     servers[name] = entry
+    new_inputs = 0
     if "inputs" in doc:
         inputs = existing.setdefault("inputs", [])
         have = {i.get("id") for i in inputs if isinstance(i, dict)}
-        inputs.extend(i for i in doc["inputs"] if i["id"] not in have)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(existing, indent=2) + "\n", "utf-8")
-    tmp.replace(path)
+        fresh = [i for i in doc["inputs"] if i["id"] not in have]
+        inputs.extend(fresh)
+        new_inputs = len(fresh)
+    if outcome == "unchanged" and not new_inputs and path.exists():
+        return outcome  # nothing to say: leave the user's file, its indent and its mtime alone
+    _write_replacing(path, json.dumps(existing, indent=2, ensure_ascii=False) + "\n")
     return outcome
+
+
+def _write_replacing(path: Path, text: str) -> None:
+    """Replace ``path`` atomically, keeping its mode; a private (0600) config must not become 0664."""
+    try:
+        mode = path.stat().st_mode & 0o7777 if path.exists() else None
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(path.name + ".tmp")
+        try:
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600 if mode is not None else 0o666)
+            with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write(text)
+            if mode is not None:
+                os.chmod(tmp, mode)
+            tmp.replace(path)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+    except OSError as e:
+        raise InstallError(f"cannot write {path}: {e.strerror or e}") from e
